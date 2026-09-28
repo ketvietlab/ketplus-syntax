@@ -1,0 +1,48 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <string_view>
+
+namespace ketplus::syntax {
+
+// What a stretch of code is, whatever the theme. Each app gives these its own colours: the
+// desktop from its palette roles, the phone from the design's syntax variables.
+enum class Token : std::uint8_t {
+    plain = 0,
+    keyword,
+    string,
+    number,
+    type,
+    comment,
+    attribute,
+    danger,
+    added,     // diff additions (the desktop's positive colour)
+    changed,   // diff changes (the desktop's warning colour)
+    strong,    // markdown strong text (the desktop's main text colour)
+    secondary, // markdown emphasis, CSS identifiers, YAML text (the desktop's secondary text)
+};
+
+inline constexpr int tokenCount = static_cast<int>(Token::secondary) + 1;
+
+struct TokenStyle final {
+    Token token = Token::plain;
+    bool bold = false;
+    bool italic = false;
+
+    friend constexpr bool operator==(const TokenStyle& left, const TokenStyle& right) {
+        return left.token == right.token && left.bold == right.bold && left.italic == right.italic;
+    }
+    friend constexpr bool operator!=(const TokenStyle& left, const TokenStyle& right) {
+        return !(left == right);
+    }
+};
+
+// Every style of one lexer, indexed by style number. Lives as long as the program.
+using TokenStyles = std::array<TokenStyle, 256>;
+[[nodiscard]] const TokenStyles& tokenStyles(std::string_view lexerName);
+
+// How a Lexilla style of the named lexer is shown. Styles the table does not name are plain.
+[[nodiscard]] TokenStyle tokenStyle(std::string_view lexerName, int style);
+
+} // namespace ketplus::syntax
