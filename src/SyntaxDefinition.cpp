@@ -27,11 +27,21 @@ constexpr const char* cppKeywords =
 constexpr const char* cppTypes =
     "int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t size_t ptrdiff_t string "
     "string_view vector array map unordered_map set unordered_set optional variant tuple";
+// JavaScript / TypeScript: control and operator keywords, built-in types, and the words that
+// declare or qualify (TextMate's storage.type and storage.modifier), as VS Code themes colour
+// them apart.
 constexpr const char* javascriptKeywords =
-    "as async await break case catch class const continue debugger default delete do else enum "
-    "export extends false finally for from function get if implements import in instanceof interface "
-    "keyof let namespace new null of package private protected public readonly return satisfies set "
-    "static super switch this throw true try type typeof undefined var void while with yield";
+    "as await break case catch continue debugger default delete do else export false finally for "
+    "from if import in instanceof keyof new null of package return satisfies super switch this "
+    "throw true try typeof undefined void while with yield";
+constexpr const char* javascriptTypes =
+    "any bigint boolean never number object string symbol unknown Array ArrayBuffer Awaited BigInt "
+    "Boolean Date Error Exclude Extract Function InstanceType JSON Map Math NonNullable Number "
+    "Object Omit Parameters Partial Pick Promise Readonly ReadonlyArray Record RegExp Required "
+    "ReturnType Set String Symbol WeakMap WeakSet";
+constexpr const char* javascriptDeclarations =
+    "abstract async class const declare enum extends function get implements interface let "
+    "namespace private protected public readonly set static type var";
 constexpr const char* javaKeywords =
     "abstract assert boolean break byte case catch char class const continue default do double else "
     "enum exports extends final finally float for goto if implements import instanceof int interface "
@@ -274,8 +284,9 @@ constexpr const char* protoKeywords =
 constexpr SyntaxDefinition genericDefinition{"generic", "cpp", {genericKeywords}};
 constexpr SyntaxDefinition plainDefinition{"plain", "null", {}};
 constexpr SyntaxDefinition cppDefinition{"c-cpp", "cpp", {cppKeywords, cppTypes}};
-constexpr SyntaxDefinition javascriptDefinition{"javascript-typescript", "cpp",
-                                                 {javascriptKeywords}};
+constexpr SyntaxDefinition javascriptDefinition{
+    "javascript-typescript", "cpp", {javascriptKeywords, javascriptTypes, nullptr,
+                                     javascriptDeclarations}};
 constexpr SyntaxDefinition javaDefinition{"java", "cpp", {javaKeywords}};
 constexpr SyntaxDefinition csharpDefinition{"csharp", "cpp", {csharpKeywords}};
 constexpr SyntaxDefinition goDefinition{"go", "cpp", {goKeywords}};

@@ -21,9 +21,13 @@ enum class Token : std::uint8_t {
     changed,   // diff changes (the desktop's warning colour)
     strong,    // markdown strong text (the desktop's main text colour)
     secondary, // markdown emphasis, CSS identifiers, YAML text (the desktop's secondary text)
+    // Words that declare or qualify something (`const`, `function`, `class`, `static`), where a
+    // syntax tells them apart from control keywords (`if`, `return`, `import`). Added last, so
+    // the values above keep their numbers; a caller that does not know it can show a keyword.
+    declaration,
 };
 
-inline constexpr int tokenCount = static_cast<int>(Token::secondary) + 1;
+inline constexpr int tokenCount = static_cast<int>(Token::declaration) + 1;
 
 struct TokenStyle final {
     Token token = Token::plain;

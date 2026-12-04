@@ -111,6 +111,27 @@ void cppTokensMatchTheDesktopTheme() {
     CHECK(tokenOf("c-cpp", text, "main").style.token == Token::plain);
 }
 
+void typescriptSplitsDeclarationsFromControlKeywords() {
+    const std::string_view text = "export const forms: Record<string, Form> = {};\n"
+                                  "async function save(id: number) {\n"
+                                  "  if (!id) return null;\n"
+                                  "}\n";
+    CHECK(tokenOf("javascript-typescript", text, "export").style ==
+          (TokenStyle{Token::keyword, true, false}));
+    CHECK(tokenOf("javascript-typescript", text, "return").style.token == Token::keyword);
+    CHECK(tokenOf("javascript-typescript", text, "const").style ==
+          (TokenStyle{Token::declaration, true, false}));
+    CHECK(tokenOf("javascript-typescript", text, "async").style.token == Token::declaration);
+    CHECK(tokenOf("javascript-typescript", text, "function").style.token == Token::declaration);
+    CHECK(tokenOf("javascript-typescript", text, "Record").style.token == Token::type);
+    CHECK(tokenOf("javascript-typescript", text, "string").style.token == Token::type);
+    CHECK(tokenOf("javascript-typescript", text, "number").style.token == Token::type);
+    CHECK(tokenOf("javascript-typescript", text, "forms").style.token == Token::plain);
+    CHECK(tokenOf("javascript-typescript", text, "Form").style.token == Token::plain);
+    // C and C++ leave the fourth keyword set empty, so nothing there is a declaration.
+    CHECK(tokenOf("c-cpp", "static int x;\n", "static").style.token == Token::keyword);
+}
+
 void jsonAndScssTokens() {
     const std::string_view json = "{\n  \"name\": \"ketplus\",\n  \"private\": true,\n  \"n\": 3\n}\n";
     CHECK(tokenOf("json", json, "\"name\"").style.token == Token::keyword);
@@ -175,6 +196,7 @@ int main() {
     everySyntaxHasItsLexer();
     choicesAreSortedByDisplayName();
     cppTokensMatchTheDesktopTheme();
+    typescriptSplitsDeclarationsFromControlKeywords();
     jsonAndScssTokens();
     runsKeepCharactersWhole();
     emptyAndPlainTexts();
