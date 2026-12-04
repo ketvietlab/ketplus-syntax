@@ -24,6 +24,7 @@ enum {
     KPSyntaxTokenChanged = 9,
     KPSyntaxTokenStrong = 10,
     KPSyntaxTokenSecondary = 11,
+    KPSyntaxTokenDeclaration = 12, // shown as a keyword by callers that do not tell them apart
 };
 
 enum {

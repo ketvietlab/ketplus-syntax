@@ -6,7 +6,9 @@ reads the same on both.
 - **Which syntax** a path gets (`definitionForPath`), with its Lexilla lexer and keyword sets.
 - **Lexers**: the Lexilla lexers those syntaxes name, and nothing else (`createLexer`).
 - **Tokens**: what each lexer style is (keyword, string, comment, ...), with bold and italic
-  (`tokenStyle`). Colours are not here: each app maps tokens to its own theme.
+  (`tokenStyle`). Colours are not here: each app maps tokens to its own theme. `declaration`
+  (`const`, `function`, `class`, `static`) is apart from `keyword` only where a syntax fills the
+  declaration set (JavaScript / TypeScript); an app without a colour for it shows a keyword.
 - **Highlighting** a whole UTF-8 text in one pass, for views that are not a Scintilla editor
   (`highlight`, or `kp_syntax_highlight` from C and Swift).
 

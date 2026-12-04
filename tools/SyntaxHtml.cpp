@@ -33,6 +33,7 @@ const char* tokenName(const Token token) {
     case Token::changed: return "changed";
     case Token::strong: return "strong";
     case Token::secondary: return "secondary";
+    case Token::declaration: return "declaration";
     }
     return "plain";
 }

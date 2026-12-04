@@ -36,7 +36,9 @@ TokenStyles tableFor(const std::string_view lexer) {
         set({SCE_C_WORD2}, Token::type, true);
         set({SCE_C_COMMENTDOCKEYWORD}, Token::keyword);
         set({SCE_C_COMMENTDOCKEYWORDERROR}, Token::danger);
-        set({SCE_C_GLOBALCLASS}, Token::type);
+        // The fourth keyword set: only syntaxes that split declarations from control keywords
+        // fill it (JavaScript / TypeScript).
+        set({SCE_C_GLOBALCLASS}, Token::declaration, true);
     } else if (lexer == "python") {
         set({SCE_P_COMMENTLINE, SCE_P_COMMENTBLOCK}, Token::comment, false, true);
         set({SCE_P_NUMBER}, Token::number);
