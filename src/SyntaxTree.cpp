@@ -134,11 +134,12 @@ struct SyntaxTree::Impl final {
     ByteRange change;
     std::vector<int> captureKinds; // per capture id: -1 scope, -2 reference, else a LocalKind
 
-    mutable std::uint64_t localsVersion = 0;
-    mutable Locals locals; // the whole file, for hover
     mutable std::uint64_t windowVersion = 0;
     mutable ByteRange windowRange;
     mutable Locals window; // the top-level statements colouring last asked about
+    mutable std::uint64_t hoverVersion = 0;
+    mutable ByteRange hoverRange;
+    mutable Locals hoverWindow; // the top-level statement hover last asked about
 
     ~Impl() {
         if (tree)
@@ -164,39 +165,71 @@ struct SyntaxTree::Impl final {
         return std::nullopt;
     }
 
-    const Locals& index() const {
-        if (localsVersion != version) {
-            localsVersion = version;
-            build(locals, {0, text.size()});
-        }
-        return locals;
-    }
-
     // Locals of the top-level statements that `range` touches: enough to resolve names to
     // parameters and function locals there, far cheaper than the whole file.
     const Locals& indexAround(const ByteRange range) const {
+        return indexAround(range, windowVersion, windowRange, window);
+    }
+
+    const Locals& indexAround(const ByteRange range, std::uint64_t& cachedVersion,
+                              ByteRange& cachedRange, Locals& cached) const {
         ByteRange statements = range;
         if (tree) {
-            const TSNode root = ts_tree_root_node(tree);
-            const auto count = ts_node_child_count(root);
-            for (std::uint32_t i = 0; i < count; ++i) {
-                const TSNode child = ts_node_child(root, i);
-                if (ts_node_end_byte(child) > range.begin &&
-                    ts_node_start_byte(child) < range.end) {
-                    statements.begin =
-                        std::min<std::size_t>(statements.begin, ts_node_start_byte(child));
-                    statements.end = std::max<std::size_t>(statements.end, ts_node_end_byte(child));
-                }
+            // A cursor steps between siblings in constant time; ts_node_child(i) does not.
+            TSTreeCursor cursor = ts_tree_cursor_new(ts_tree_root_node(tree));
+            if (ts_tree_cursor_goto_first_child_for_byte(
+                    &cursor, static_cast<std::uint32_t>(range.begin)) >= 0) {
+                do {
+                    const TSNode child = ts_tree_cursor_current_node(&cursor);
+                    if (ts_node_start_byte(child) >= range.end)
+                        break;
+                    if (ts_node_end_byte(child) > range.begin) {
+                        statements.begin =
+                            std::min<std::size_t>(statements.begin, ts_node_start_byte(child));
+                        statements.end =
+                            std::max<std::size_t>(statements.end, ts_node_end_byte(child));
+                    }
+                } while (ts_tree_cursor_goto_next_sibling(&cursor));
             }
+            ts_tree_cursor_delete(&cursor);
         }
-        if (localsVersion == version)
-            return locals;
-        if (windowVersion != version || !(windowRange == statements)) {
-            windowVersion = version;
-            windowRange = statements;
-            build(window, statements);
+        if (cachedVersion != version || !(cachedRange == statements)) {
+            cachedVersion = version;
+            cachedRange = statements;
+            build(cached, statements);
         }
-        return window;
+        return cached;
+    }
+
+    // The module-level definition of `name`: the first top-level statement that defines it.
+    // Only statements whose text contains the name are indexed, so a lookup costs about as much
+    // as those statements rather than the whole file.
+    std::optional<Definition> moduleDefinition(const std::string_view name) const {
+        if (!tree || name.empty())
+            return std::nullopt;
+        std::optional<Definition> found;
+        TSTreeCursor cursor = ts_tree_cursor_new(ts_tree_root_node(tree));
+        if (ts_tree_cursor_goto_first_child(&cursor)) {
+            Locals statement;
+            do {
+                const ByteRange range = rangeOf(ts_tree_cursor_current_node(&cursor));
+                if (std::string_view(text)
+                        .substr(range.begin, range.end - range.begin)
+                        .find(name) == std::string_view::npos)
+                    continue;
+                build(statement, range);
+                for (const Scope& scope : statement.scopes) {
+                    if (!is(scope.node, "program"))
+                        continue;
+                    const auto names = scope.names.find(name);
+                    if (names != scope.names.end() && !names->second.empty())
+                        found = statement.definitions[names->second.front()];
+                    break;
+                }
+            } while (!found && ts_tree_cursor_goto_next_sibling(&cursor));
+        }
+        ts_tree_cursor_delete(&cursor);
+        return found;
     }
 
     void build(Locals& locals, const ByteRange range) const {
@@ -247,10 +280,6 @@ struct SyntaxTree::Impl final {
             locals.definitionAtStart.emplace(start, index);
             locals.scopes[*scope].names[textOf(node)].push_back(index);
         }
-    }
-
-    std::optional<std::size_t> resolve(const TSNode reference) const {
-        return resolve(index(), reference);
     }
 
     std::optional<std::size_t> resolve(const Locals& index, const TSNode reference) const {
@@ -553,13 +582,24 @@ std::optional<LocalDefinition> SyntaxTree::definitionAt(const std::size_t offset
                             "shorthand_property_identifier_pattern"}) ||
             ts_node_end_byte(node) <= start)
             continue;
-        const auto resolved = d.resolve(node);
-        if (!resolved)
-            return std::nullopt;
-        const auto& definition = d.index().definitions[*resolved];
-        auto result = d.describe(definition);
-        result.atDefinition = ts_node_eq(definition.node, node);
-        return result;
+        const auto answer = [&](const Definition& definition) {
+            auto result = d.describe(definition);
+            result.atDefinition = ts_node_eq(definition.node, node);
+            return result;
+        };
+        // The top-level statement around the name holds every scope between the name and the
+        // module: a parameter or a local resolves there.
+        const Locals& window =
+            d.indexAround({at, at + 1}, d.hoverVersion, d.hoverRange, d.hoverWindow);
+        const auto inWindow = d.resolve(window, node);
+        if (inWindow && !is(window.scopes[window.definitions[*inWindow].scope].node, "program"))
+            return answer(window.definitions[*inWindow]);
+        // A module-level name may be defined in any other statement.
+        if (const auto module = d.moduleDefinition(d.textOf(node)))
+            return answer(*module);
+        if (inWindow)
+            return answer(window.definitions[*inWindow]);
+        return std::nullopt;
     }
     return std::nullopt;
 }

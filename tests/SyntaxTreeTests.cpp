@@ -300,6 +300,7 @@ void measure() {
                "b.repeat(c);\n}\n";
         ++functions;
     }
+    big += "console.log(f0(1, \"x\"));\n"; // a module-level name, used far from its definition
     const auto tree = SyntaxTree::create("typescript");
     tree->update(big);
     const auto firstParse = tree->lastParseMicros();
@@ -318,6 +319,12 @@ void measure() {
                             std::chrono::steady_clock::now() - again)
                             .count() /
                         100;
+    const auto moduleStarted = std::chrono::steady_clock::now();
+    const auto moduleName = tree->definitionAt(big.rfind("f0(") + 1);
+    const auto moduleLookup = std::chrono::duration_cast<std::chrono::microseconds>(
+                                  std::chrono::steady_clock::now() - moduleStarted)
+                                  .count();
+    CHECK(moduleName && moduleName->kind == LocalKind::function);
     const auto colouring = std::chrono::steady_clock::now();
     const auto middle = big.size() / 2;
     const auto references = tree->localReferences({middle, middle + 4000});
@@ -328,7 +335,8 @@ void measure() {
               << references.size() << " locals)\n";
     std::cout << "measure: 1 MiB, " << functions << " functions: parse " << firstParse
               << " us, one-byte reparse " << reparse << " us, first lookup " << firstLookup
-              << " us (builds the locals index), later lookups " << lookup << " us\n";
+              << " us, later lookups " << lookup << " us, first module-level lookup "
+              << moduleLookup << " us\n";
 }
 
 } // namespace
