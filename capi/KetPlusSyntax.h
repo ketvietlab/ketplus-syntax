@@ -29,6 +29,7 @@ enum {
     KPSyntaxTokenFunction = 13,
     KPSyntaxTokenProperty = 14,
     KPSyntaxTokenConstant = 15,
+    KPSyntaxTokenParameter = 16, // plain text for callers that do not tell it apart
 };
 
 enum {

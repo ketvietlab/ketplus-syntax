@@ -13,6 +13,13 @@ reads the same on both.
   on its own: in C-family syntaxes (`identifierRoles`), a pass after Lexilla gives calls and
   definitions, members after `.` / `->`, PascalCase and ALL_CAPS names their own styles
   (`identifierStyle`). An app without colours for them shows plain text, as before.
+- **Syntax trees** (`SyntaxTree`): a tree-sitter parse of a TypeScript, TSX or JavaScript buffer
+  (`treeGrammarForPath`), updated incrementally. Its locals queries resolve a name to its
+  definition in the same file, for hover (`definitionAt`: the declaration as written, the
+  comments above it and its type annotation) and for colouring (`localReferences`).
+  `createLexer(definition, grammar)` keeps one per Scintilla document and styles parameters and
+  their uses (`identifierStyle::parameter`, token `parameter`); the editor reaches the tree with
+  `syntaxTreeOf`.
 - **Highlighting** a whole UTF-8 text in one pass, for views that are not a Scintilla editor
   (`highlight`, or `kp_syntax_highlight` from C and Swift).
 
@@ -46,10 +53,16 @@ are made with it so they show what the apps show.
 ## Pins
 
 - Lexilla: `third_party/lexilla` submodule.
+- tree-sitter `v0.27.2` and its TypeScript (`v0.23.2`) and JavaScript (`v0.25.0`) grammars:
+  shallow submodules in `third_party/`. Only the runtime's `lib/src/lib.c` and each grammar's
+  generated `parser.c` and `scanner.c` are compiled. The locals queries in
+  `src/LocalsQueries.cpp` are written here, from the grammars' MIT `queries/locals.scm`.
 - Scintilla: only the lexer interface headers (`ILexer.h`, `Sci_Position.h`, `Scintilla.h`) in
   `third_party/scintilla-include`, from the Scintilla release the desktop editor is built with.
   Upgrade them together.
 
 ## License
 
-MPL-2.0. Lexilla and Scintilla are under their own license (`third_party/*/License.txt`).
+MPL-2.0. Lexilla and Scintilla are under their own license (`third_party/*/License.txt`);
+tree-sitter and its grammars are MIT (`third_party/tree-sitter*/LICENSE`). Ship their notices with
+binaries.

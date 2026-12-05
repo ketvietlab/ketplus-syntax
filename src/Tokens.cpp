@@ -46,6 +46,7 @@ TokenStyles tableFor(const std::string_view lexer) {
         set({identifierStyle::property}, Token::property);
         set({identifierStyle::constant}, Token::constant);
         set({identifierStyle::type}, Token::type);
+        set({identifierStyle::parameter}, Token::parameter);
     } else if (lexer == "python") {
         set({SCE_P_COMMENTLINE, SCE_P_COMMENTBLOCK}, Token::comment, false, true);
         set({SCE_P_NUMBER}, Token::number);

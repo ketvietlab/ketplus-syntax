@@ -37,6 +37,7 @@ const char* tokenName(const Token token) {
     case Token::function: return "function";
     case Token::property: return "property";
     case Token::constant: return "constant";
+    case Token::parameter: return "parameter";
     }
     return "plain";
 }

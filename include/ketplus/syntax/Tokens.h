@@ -30,9 +30,12 @@ enum class Token : std::uint8_t {
     function, // calls and definitions
     property, // members after `.` or `->`
     constant, // ALL_CAPS names
+    // A parameter and its uses, where a tree-sitter grammar resolves them. Before it existed
+    // these were plain, so a caller that does not know it shows plain text.
+    parameter,
 };
 
-inline constexpr int tokenCount = static_cast<int>(Token::constant) + 1;
+inline constexpr int tokenCount = static_cast<int>(Token::parameter) + 1;
 
 struct TokenStyle final {
     Token token = Token::plain;
