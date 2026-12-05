@@ -25,9 +25,14 @@ enum class Token : std::uint8_t {
     // syntax tells them apart from control keywords (`if`, `return`, `import`). Added last, so
     // the values above keep their numbers; a caller that does not know it can show a keyword.
     declaration,
+    // Identifiers placed by their neighbours (identifierStyle in Lexers.h). Before these
+    // existed such identifiers were plain, so a caller that does not know them shows plain text.
+    function, // calls and definitions
+    property, // members after `.` or `->`
+    constant, // ALL_CAPS names
 };
 
-inline constexpr int tokenCount = static_cast<int>(Token::declaration) + 1;
+inline constexpr int tokenCount = static_cast<int>(Token::constant) + 1;
 
 struct TokenStyle final {
     Token token = Token::plain;

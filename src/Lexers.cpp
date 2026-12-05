@@ -3,6 +3,7 @@
 #include <ILexer.h>
 #include <Scintilla.h>
 
+#include "IdentifierRoles.h"
 #include "LexerModule.h"
 
 #include <cstddef>
@@ -89,7 +90,7 @@ Scintilla::ILexer5* createLexer(const SyntaxDefinition& definition) {
     for (const LexerProperty& property : lexerProperties(definition)) {
         lexer->PropertySet(property.key, property.value);
     }
-    return lexer;
+    return definition.identifierRoles ? withIdentifierRoles(lexer) : lexer;
 }
 
 } // namespace ketplus::syntax

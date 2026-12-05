@@ -28,6 +28,7 @@ let package = Package(
                 "src/CApi.cpp",
                 "src/Document.cpp",
                 "src/Highlighter.cpp",
+                "src/IdentifierRoles.cpp",
                 "src/Lexers.cpp",
                 "src/SyntaxDefinition.cpp",
                 "src/Tokens.cpp",

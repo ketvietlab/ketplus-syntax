@@ -15,6 +15,16 @@ namespace ketplus::syntax {
 // releases it, or hands it to Scintilla, which does.
 [[nodiscard]] Scintilla::ILexer5* createLexer(std::string_view lexerName);
 
+// Styles the identifier pass gives cpp-lexer identifiers in syntaxes with identifierRoles.
+// Lexilla's cpp lexer leaves these numbers unused; every other identifier keeps
+// SCE_C_IDENTIFIER.
+namespace identifierStyle {
+inline constexpr int function = 40; // `name(`, `function name`, `fun name`
+inline constexpr int property = 41; // `object.name`, `object->name`
+inline constexpr int constant = 42; // ALL_CAPS
+inline constexpr int type = 43;     // PascalCase, `class Name`, `new Name`
+} // namespace identifierStyle
+
 // A lexer for the syntax with its keyword sets and properties applied.
 [[nodiscard]] Scintilla::ILexer5* createLexer(const SyntaxDefinition& definition);
 

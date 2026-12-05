@@ -283,15 +283,17 @@ constexpr const char* protoKeywords =
 
 constexpr SyntaxDefinition genericDefinition{"generic", "cpp", {genericKeywords}};
 constexpr SyntaxDefinition plainDefinition{"plain", "null", {}};
-constexpr SyntaxDefinition cppDefinition{"c-cpp", "cpp", {cppKeywords, cppTypes}};
+constexpr SyntaxDefinition cppDefinition{"c-cpp", "cpp", {cppKeywords, cppTypes}, true};
 constexpr SyntaxDefinition javascriptDefinition{
-    "javascript-typescript", "cpp", {javascriptKeywords, javascriptTypes, nullptr,
-                                     javascriptDeclarations}};
-constexpr SyntaxDefinition javaDefinition{"java", "cpp", {javaKeywords}};
-constexpr SyntaxDefinition csharpDefinition{"csharp", "cpp", {csharpKeywords}};
-constexpr SyntaxDefinition goDefinition{"go", "cpp", {goKeywords}};
-constexpr SyntaxDefinition swiftDefinition{"swift", "cpp", {swiftKeywords}};
-constexpr SyntaxDefinition kotlinDefinition{"kotlin", "cpp", {kotlinKeywords}};
+    "javascript-typescript",
+    "cpp",
+    {javascriptKeywords, javascriptTypes, nullptr, javascriptDeclarations},
+    true};
+constexpr SyntaxDefinition javaDefinition{"java", "cpp", {javaKeywords}, true};
+constexpr SyntaxDefinition csharpDefinition{"csharp", "cpp", {csharpKeywords}, true};
+constexpr SyntaxDefinition goDefinition{"go", "cpp", {goKeywords}, true};
+constexpr SyntaxDefinition swiftDefinition{"swift", "cpp", {swiftKeywords}, true};
+constexpr SyntaxDefinition kotlinDefinition{"kotlin", "cpp", {kotlinKeywords}, true};
 constexpr SyntaxDefinition pythonDefinition{"python", "python", {pythonKeywords}};
 constexpr SyntaxDefinition htmlDefinition{"html", "hypertext",
                                           {htmlKeywords, javascriptKeywords, nullptr,
@@ -345,9 +347,9 @@ constexpr SyntaxDefinition vhdlDefinition{"vhdl", "vhdl", {vhdlKeywords}};
 constexpr SyntaxDefinition ocamlDefinition{"ocaml", "caml", {ocamlKeywords}};
 constexpr SyntaxDefinition fsharpDefinition{"fsharp", "fsharp", {fsharpKeywords}};
 constexpr SyntaxDefinition gdscriptDefinition{"gdscript", "gdscript", {gdscriptKeywords}};
-constexpr SyntaxDefinition scalaDefinition{"scala", "cpp", {scalaKeywords}};
-constexpr SyntaxDefinition groovyDefinition{"groovy", "cpp", {groovyKeywords}};
-constexpr SyntaxDefinition objcDefinition{"objective-c", "cpp", {objcKeywords, cppTypes}};
+constexpr SyntaxDefinition scalaDefinition{"scala", "cpp", {scalaKeywords}, true};
+constexpr SyntaxDefinition groovyDefinition{"groovy", "cpp", {groovyKeywords}, true};
+constexpr SyntaxDefinition objcDefinition{"objective-c", "cpp", {objcKeywords, cppTypes}, true};
 constexpr SyntaxDefinition protoDefinition{"protobuf", "cpp", {protoKeywords}};
 
 struct NamedDefinition final {

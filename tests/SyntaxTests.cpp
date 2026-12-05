@@ -5,6 +5,7 @@
 #include "ketplus/syntax/Tokens.h"
 
 #include <ILexer.h>
+#include <SciLexer.h>
 
 #include <cstring>
 #include <iostream>
@@ -26,9 +27,7 @@ void check(const bool condition, const std::string_view what, const int line) {
 
 #define CHECK(condition) check((condition), #condition, __LINE__)
 
-std::string_view nameFor(const std::string_view path) {
-    return definitionForPath(path).name;
-}
+std::string_view nameFor(const std::string_view path) { return definitionForPath(path).name; }
 
 // The token covering `needle`'s first byte in `text`, and whether one run covers it all.
 struct Found final {
@@ -108,7 +107,7 @@ void cppTokensMatchTheDesktopTheme() {
     CHECK(tokenOf("c-cpp", text, "// done").style == (TokenStyle{Token::comment, false, true}));
     CHECK(tokenOf("c-cpp", text, "// done").whole);
     CHECK(tokenOf("c-cpp", text, "#include").style.token == Token::attribute);
-    CHECK(tokenOf("c-cpp", text, "main").style.token == Token::plain);
+    CHECK(tokenOf("c-cpp", text, "main").style.token == Token::function);
 }
 
 void typescriptSplitsDeclarationsFromControlKeywords() {
@@ -127,13 +126,64 @@ void typescriptSplitsDeclarationsFromControlKeywords() {
     CHECK(tokenOf("javascript-typescript", text, "string").style.token == Token::type);
     CHECK(tokenOf("javascript-typescript", text, "number").style.token == Token::type);
     CHECK(tokenOf("javascript-typescript", text, "forms").style.token == Token::plain);
-    CHECK(tokenOf("javascript-typescript", text, "Form").style.token == Token::plain);
+    CHECK(tokenOf("javascript-typescript", text, "Form").style.token == Token::type);
     // C and C++ leave the fourth keyword set empty, so nothing there is a declaration.
     CHECK(tokenOf("c-cpp", "static int x;\n", "static").style.token == Token::keyword);
 }
 
+void identifiersTakeTheirRoleFromTheirNeighbours() {
+    const std::string_view text =
+        "export class BrowserService extends Base {\n"
+        "  summarize(nodes) {\n"
+        "    const size = Buffer.byteLength(JSON.stringify(nodes));\n"
+        "    if (size > LIMITS.summaryMaxBytes) nodes.push(node?.text, ...rest);\n"
+        "    return new Summary(size);\n"
+        "  }\n"
+        "}\n"
+        "function load(id) { return cache->entries; }\n";
+    const auto token = [&](const std::string_view word) {
+        return tokenOf("javascript-typescript", text, word).style;
+    };
+    CHECK(token("BrowserService") == (TokenStyle{Token::type, false, false}));
+    CHECK(token("Base").token == Token::type);
+    CHECK(token("summarize") == (TokenStyle{Token::function, false, false}));
+    CHECK(token("byteLength").token == Token::function);
+    CHECK(token("stringify").token == Token::function);
+    CHECK(token("push").token == Token::function);
+    CHECK(token("load").token == Token::function);
+    CHECK(token("Buffer").token == Token::type);
+    CHECK(token("Summary").token == Token::type);
+    CHECK(token("summaryMaxBytes") == (TokenStyle{Token::property, false, false}));
+    CHECK(token("text").token == Token::property);
+    CHECK(token("entries").token == Token::property);
+    // A global class in the syntax's type list stays a type.
+    CHECK(token("JSON").token == Token::type);
+    CHECK(token("LIMITS") == (TokenStyle{Token::constant, false, false}));
+    CHECK(token("nodes").token == Token::plain);
+    CHECK(token("size").token == Token::plain);
+    CHECK(token("rest").token == Token::plain);
+    CHECK(token("id").token == Token::plain);
+    // The pass leaves every other style alone.
+    CHECK(token("class").token == Token::declaration);
+    CHECK(token("return").token == Token::keyword);
+    // Syntaxes without identifierRoles keep identifiers plain.
+    CHECK(tokenOf("generic", "Foo.bar(BAZ);\n", "bar").style.token == Token::plain);
+}
+
+void identifierRolesFollowAnEditedLine() {
+    // Scintilla restyles from a line start; a later range sees the same neighbours.
+    const auto* definition = definitionByName("javascript-typescript");
+    CHECK(definition != nullptr && definition->identifierRoles);
+    const std::string text = "let a = 1;\nitems.map(MAX_SIZE);\n";
+    const std::vector<unsigned char> styles = styleBytes(*definition, text);
+    CHECK(styles[text.find("map")] == identifierStyle::function);
+    CHECK(styles[text.find("MAX_SIZE")] == identifierStyle::constant);
+    CHECK(styles[text.find("items")] == SCE_C_IDENTIFIER);
+}
+
 void jsonAndScssTokens() {
-    const std::string_view json = "{\n  \"name\": \"ketplus\",\n  \"private\": true,\n  \"n\": 3\n}\n";
+    const std::string_view json =
+        "{\n  \"name\": \"ketplus\",\n  \"private\": true,\n  \"n\": 3\n}\n";
     CHECK(tokenOf("json", json, "\"name\"").style.token == Token::keyword);
     CHECK(tokenOf("json", json, "\"ketplus\"").style.token == Token::string);
     CHECK(tokenOf("json", json, "true").style == (TokenStyle{Token::keyword, true, false}));
@@ -197,6 +247,8 @@ int main() {
     choicesAreSortedByDisplayName();
     cppTokensMatchTheDesktopTheme();
     typescriptSplitsDeclarationsFromControlKeywords();
+    identifiersTakeTheirRoleFromTheirNeighbours();
+    identifierRolesFollowAnEditedLine();
     jsonAndScssTokens();
     runsKeepCharactersWhole();
     emptyAndPlainTexts();
