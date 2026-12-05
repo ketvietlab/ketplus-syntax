@@ -30,6 +30,7 @@ add_library(ketplus_syntax STATIC
     src/CApi.cpp
     src/Document.cpp
     src/Highlighter.cpp
+    src/IdentifierRoles.cpp
     src/Lexers.cpp
     src/SyntaxDefinition.cpp
     src/Tokens.cpp

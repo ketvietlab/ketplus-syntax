@@ -9,6 +9,10 @@ reads the same on both.
   (`tokenStyle`). Colours are not here: each app maps tokens to its own theme. `declaration`
   (`const`, `function`, `class`, `static`) is apart from `keyword` only where a syntax fills the
   declaration set (JavaScript / TypeScript); an app without a colour for it shows a keyword.
+  `function`, `property` and `constant` mark identifiers the cpp lexer cannot tell apart
+  on its own: in C-family syntaxes (`identifierRoles`), a pass after Lexilla gives calls and
+  definitions, members after `.` / `->`, PascalCase and ALL_CAPS names their own styles
+  (`identifierStyle`). An app without colours for them shows plain text, as before.
 - **Highlighting** a whole UTF-8 text in one pass, for views that are not a Scintilla editor
   (`highlight`, or `kp_syntax_highlight` from C and Swift).
 

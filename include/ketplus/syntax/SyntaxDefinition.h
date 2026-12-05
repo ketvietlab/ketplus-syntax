@@ -14,6 +14,10 @@ struct SyntaxDefinition final {
     const char* name;
     const char* lexer;
     std::array<const char*, keywordSetCount> keywordSets;
+    // Whether the cpp lexer's identifiers are told apart by their neighbours: calls and
+    // definitions as functions, members as properties, PascalCase as types, ALL_CAPS as
+    // constants (identifierStyle in Lexers.h).
+    bool identifierRoles = false;
 };
 
 struct SyntaxChoice final {

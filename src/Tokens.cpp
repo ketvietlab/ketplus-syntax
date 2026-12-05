@@ -1,5 +1,7 @@
 #include "ketplus/syntax/Tokens.h"
 
+#include "ketplus/syntax/Lexers.h"
+
 #include <SciLexer.h>
 
 #include <array>
@@ -39,6 +41,11 @@ TokenStyles tableFor(const std::string_view lexer) {
         // The fourth keyword set: only syntaxes that split declarations from control keywords
         // fill it (JavaScript / TypeScript).
         set({SCE_C_GLOBALCLASS}, Token::declaration, true);
+        // Identifiers the identifier pass places (syntaxes with identifierRoles).
+        set({identifierStyle::function}, Token::function);
+        set({identifierStyle::property}, Token::property);
+        set({identifierStyle::constant}, Token::constant);
+        set({identifierStyle::type}, Token::type);
     } else if (lexer == "python") {
         set({SCE_P_COMMENTLINE, SCE_P_COMMENTBLOCK}, Token::comment, false, true);
         set({SCE_P_NUMBER}, Token::number);

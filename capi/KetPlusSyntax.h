@@ -25,6 +25,10 @@ enum {
     KPSyntaxTokenStrong = 10,
     KPSyntaxTokenSecondary = 11,
     KPSyntaxTokenDeclaration = 12, // shown as a keyword by callers that do not tell them apart
+    // Identifiers placed by their neighbours; plain text for callers that do not tell them apart.
+    KPSyntaxTokenFunction = 13,
+    KPSyntaxTokenProperty = 14,
+    KPSyntaxTokenConstant = 15,
 };
 
 enum {
