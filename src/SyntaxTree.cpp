@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include <string>
 #include <unordered_map>
 
 extern "C" {
@@ -20,6 +21,8 @@ namespace {
 
 // Declarations longer than this show only their head (up to the body), not the whole text.
 constexpr std::size_t wholeDeclarationBytes = 1500;
+// A signature kept in a module summary stops after this many bytes, at a line end.
+constexpr std::size_t summarySignatureBytes = 2000;
 
 std::string_view extensionOf(const std::string_view path) {
     const auto slash = path.find_last_of("/\\");
@@ -415,6 +418,245 @@ struct SyntaxTree::Impl final {
         }
         return result;
     }
+
+    // ---- Module summaries ----
+
+    std::string slice(const ByteRange range) const {
+        if (range.empty() || range.end > text.size())
+            return {};
+        return text.substr(range.begin, range.end - range.begin);
+    }
+
+    // The text of a name node: an identifier, or a string literal without its quotes.
+    std::string nameText(const TSNode node) const {
+        std::string_view value = textOf(node);
+        if (is(node, "string") && value.size() >= 2)
+            value = value.substr(1, value.size() - 2);
+        return std::string(value);
+    }
+
+    static std::string bounded(std::string signature) {
+        if (signature.size() <= summarySignatureBytes)
+            return signature;
+        const auto cut = signature.rfind('\n', summarySignatureBytes);
+        signature.resize(cut == std::string::npos ? summarySignatureBytes : cut);
+        signature += "\n…";
+        return signature;
+    }
+
+    ModuleExport exportOf(const TSNode name, const LocalKind kind, std::string exportedName) const {
+        const LocalDefinition definition = describe({name, kind, 0});
+        ModuleExport result;
+        result.name = std::move(exportedName);
+        result.kind = kind;
+        ByteRange signature = definition.signature;
+        // `export const table = { ...thousands of lines }`: the declaration without its value.
+        if (kind == LocalKind::variable &&
+            signature.end - signature.begin > wholeDeclarationBytes) {
+            const TSNode value = field(ancestor(name, {"variable_declarator"}), "value");
+            if (!ts_node_is_null(value) && ts_node_start_byte(value) > signature.begin) {
+                signature.end = ts_node_start_byte(value);
+                result.signature = slice(signature) + "…";
+            }
+        }
+        if (result.signature.empty())
+            result.signature = slice(signature);
+        result.signature = bounded(std::move(result.signature));
+        result.comment = slice(definition.comment);
+        return result;
+    }
+
+    static std::optional<LocalKind> declarationKind(const TSNode node) {
+        if (isAnyOf(node, {"function_declaration", "generator_function_declaration",
+                           "function_signature"}))
+            return LocalKind::function;
+        if (isAnyOf(node, {"class_declaration", "abstract_class_declaration"}))
+            return LocalKind::classType;
+        if (isAnyOf(node, {"interface_declaration", "type_alias_declaration", "enum_declaration",
+                           "internal_module", "module"}))
+            return LocalKind::type;
+        return std::nullopt;
+    }
+
+    // The names a declaration after `export` (or `export default`) defines.
+    void exportsOfDeclaration(const TSNode declaration, const char* defaultName,
+                              std::vector<ModuleExport>& out) const {
+        if (is(declaration, "ambient_declaration")) {
+            for (std::uint32_t i = 0; i < ts_node_named_child_count(declaration); ++i)
+                exportsOfDeclaration(ts_node_named_child(declaration, i), defaultName, out);
+            return;
+        }
+        if (isAnyOf(declaration, {"lexical_declaration", "variable_declaration"})) {
+            for (std::uint32_t i = 0; i < ts_node_named_child_count(declaration); ++i) {
+                const TSNode name = field(ts_node_named_child(declaration, i), "name");
+                if (is(name, "identifier"))
+                    out.push_back(exportOf(name, LocalKind::variable, std::string(textOf(name))));
+            }
+            return;
+        }
+        const auto kind = declarationKind(declaration);
+        if (!kind)
+            return;
+        const TSNode name = field(declaration, "name");
+        if (isAnyOf(name, {"identifier", "type_identifier"})) {
+            out.push_back(
+                exportOf(name, *kind, defaultName ? defaultName : std::string(textOf(name))));
+            return;
+        }
+        if (defaultName != nullptr) { // `export default function () {}`
+            ModuleExport anonymous;
+            anonymous.name = defaultName;
+            anonymous.kind = *kind;
+            anonymous.signature = bounded(slice(head(declaration)));
+            anonymous.comment = slice(commentAbove(declaration));
+            out.push_back(std::move(anonymous));
+        }
+    }
+
+    // The imports one import statement makes.
+    void importsOf(const TSNode statement, std::vector<ModuleImport>& out) const {
+        std::string specifier = nameText(field(statement, "source"));
+        for (std::uint32_t i = 0; i < ts_node_named_child_count(statement); ++i) {
+            const TSNode child = ts_node_named_child(statement, i);
+            if (is(child, "import_require_clause")) { // `import x = require("m")`
+                const TSNode name = ts_node_named_child(child, 0);
+                out.push_back({nameText(name), "*", nameText(field(child, "source"))});
+                continue;
+            }
+            if (!is(child, "import_clause"))
+                continue;
+            for (std::uint32_t j = 0; j < ts_node_named_child_count(child); ++j) {
+                const TSNode part = ts_node_named_child(child, j);
+                if (is(part, "identifier")) {
+                    out.push_back({nameText(part), "default", specifier});
+                } else if (is(part, "namespace_import") && ts_node_named_child_count(part) > 0) {
+                    out.push_back({nameText(ts_node_named_child(part, 0)), "*", specifier});
+                } else if (is(part, "named_imports")) {
+                    for (std::uint32_t k = 0; k < ts_node_named_child_count(part); ++k) {
+                        const TSNode item = ts_node_named_child(part, k);
+                        if (!is(item, "import_specifier"))
+                            continue;
+                        const TSNode name = field(item, "name");
+                        const TSNode alias = field(item, "alias");
+                        out.push_back({nameText(ts_node_is_null(alias) ? name : alias),
+                                       nameText(name), specifier});
+                    }
+                }
+            }
+        }
+    }
+
+    template <typename Visit> void forEachTopLevel(Visit visit) const {
+        if (!tree)
+            return;
+        TSTreeCursor cursor = ts_tree_cursor_new(ts_tree_root_node(tree));
+        if (ts_tree_cursor_goto_first_child(&cursor)) {
+            do {
+                if (!visit(ts_tree_cursor_current_node(&cursor)))
+                    break;
+            } while (ts_tree_cursor_goto_next_sibling(&cursor));
+        }
+        ts_tree_cursor_delete(&cursor);
+    }
+
+    std::optional<ModuleImport> importOf(const std::string_view localName) const {
+        std::optional<ModuleImport> found;
+        forEachTopLevel([&](const TSNode node) {
+            if (!is(node, "import_statement") ||
+                textOf(node).find(localName) == std::string_view::npos)
+                return true;
+            std::vector<ModuleImport> imports;
+            importsOf(node, imports);
+            for (auto& item : imports) {
+                if (item.localName == localName) {
+                    found = std::move(item);
+                    return false;
+                }
+            }
+            return true;
+        });
+        return found;
+    }
+
+    // `export { a as b }` or `export default a`: what the local `a` is.
+    void exportLocal(const std::string& localName, std::string exportedName,
+                     ModuleSummary& summary) const {
+        const auto definition = moduleDefinition(localName);
+        if (!definition)
+            return;
+        if (definition->kind == LocalKind::import) {
+            if (auto imported = importOf(localName))
+                summary.reexports.push_back(
+                    {std::move(exportedName), imported->importedName, imported->specifier});
+            return;
+        }
+        summary.exports.push_back(
+            exportOf(definition->node, definition->kind, std::move(exportedName)));
+    }
+
+    void exportsOf(const TSNode statement, ModuleSummary& summary) const {
+        bool isDefault = false;
+        for (std::uint32_t i = 0; i < ts_node_child_count(statement); ++i) {
+            if (is(ts_node_child(statement, i), "default"))
+                isDefault = true;
+        }
+        const TSNode source = field(statement, "source");
+        const std::string specifier = ts_node_is_null(source) ? std::string() : nameText(source);
+        const TSNode declaration = field(statement, "declaration");
+        if (!ts_node_is_null(declaration)) {
+            exportsOfDeclaration(declaration, isDefault ? "default" : nullptr, summary.exports);
+            return;
+        }
+        const TSNode value = field(statement, "value");
+        if (isDefault && !ts_node_is_null(value)) {
+            if (is(value, "identifier")) {
+                exportLocal(std::string(textOf(value)), "default", summary);
+                return;
+            }
+            ModuleExport result;
+            result.name = "default";
+            result.kind = isAnyOf(value, {"arrow_function", "function_expression", "function",
+                                          "generator_function"})
+                              ? LocalKind::function
+                          : is(value, "class") ? LocalKind::classType
+                                               : LocalKind::variable;
+            ByteRange signature = rangeOf(statement);
+            if (result.kind != LocalKind::variable)
+                signature.end = head(value).end;
+            else if (signature.end - signature.begin > wholeDeclarationBytes)
+                signature.end = ts_node_start_byte(value);
+            result.signature = bounded(slice(signature));
+            result.comment = slice(commentAbove(statement));
+            summary.exports.push_back(std::move(result));
+            return;
+        }
+        bool listed = false;
+        for (std::uint32_t i = 0; i < ts_node_named_child_count(statement); ++i) {
+            const TSNode child = ts_node_named_child(statement, i);
+            if (is(child, "namespace_export") && ts_node_named_child_count(child) > 0) {
+                summary.reexports.push_back(
+                    {nameText(ts_node_named_child(child, 0)), "*", specifier});
+                listed = true;
+            } else if (is(child, "export_clause")) {
+                listed = true;
+                for (std::uint32_t k = 0; k < ts_node_named_child_count(child); ++k) {
+                    const TSNode item = ts_node_named_child(child, k);
+                    if (!is(item, "export_specifier"))
+                        continue;
+                    const TSNode name = field(item, "name");
+                    const TSNode alias = field(item, "alias");
+                    std::string exported = nameText(ts_node_is_null(alias) ? name : alias);
+                    if (specifier.empty())
+                        exportLocal(nameText(name), std::move(exported), summary);
+                    else
+                        summary.reexports.push_back(
+                            {std::move(exported), nameText(name), specifier});
+                }
+            }
+        }
+        if (!listed && !specifier.empty()) // `export * from "./m"`
+            summary.reexports.push_back({std::string(), "*", specifier});
+    }
 };
 
 SyntaxTree::SyntaxTree(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
@@ -542,6 +784,17 @@ bool SyntaxTree::update(const std::string_view text) {
     return true;
 }
 
+void SyntaxTree::clear() {
+    Impl& d = *impl_;
+    if (d.tree) {
+        ts_tree_delete(d.tree);
+        d.tree = nullptr;
+        ++d.version;
+    }
+    d.text.clear();
+    d.change = {};
+}
+
 bool SyntaxTree::ready() const noexcept { return impl_->tree != nullptr; }
 std::string_view SyntaxTree::grammar() const noexcept { return impl_->grammar; }
 std::string_view SyntaxTree::text() const noexcept { return impl_->text; }
@@ -641,6 +894,75 @@ std::vector<LocalReference> SyntaxTree::localReferences(const ByteRange range) c
         return a.range.begin < b.range.begin;
     });
     return result;
+}
+
+ModuleSummary SyntaxTree::moduleSummary() const {
+    const Impl& d = *impl_;
+    ModuleSummary summary;
+    d.forEachTopLevel([&](const TSNode node) {
+        if (is(node, "import_statement"))
+            d.importsOf(node, summary.imports);
+        else if (is(node, "export_statement"))
+            d.exportsOf(node, summary);
+        return true;
+    });
+    return summary;
+}
+
+std::optional<ModuleImport> SyntaxTree::importAt(const std::size_t offset) const {
+    const Impl& d = *impl_;
+    if (!d.tree || offset > d.text.size())
+        return std::nullopt;
+    const TSNode root = ts_tree_root_node(d.tree);
+    for (const std::size_t at : {offset, offset > 0 ? offset - 1 : offset}) {
+        const auto start = static_cast<std::uint32_t>(at);
+        const TSNode node = ts_node_named_descendant_for_byte_range(root, start, start + 1);
+        if (ts_node_is_null(node) || ts_node_end_byte(node) <= start)
+            continue;
+        // `ns.member` and `ns.Type`, where `ns` is a namespace import.
+        const TSNode parent = ts_node_parent(node);
+        TSNode object{};
+        if (is(node, "property_identifier") && is(parent, "member_expression") &&
+            ts_node_eq(field(parent, "property"), node))
+            object = field(parent, "object");
+        else if (is(node, "type_identifier") && is(parent, "nested_type_identifier") &&
+                 ts_node_eq(field(parent, "name"), node))
+            object = field(parent, "module");
+        if (is(object, "identifier")) {
+            const auto definition = definitionAt(ts_node_start_byte(object));
+            if (!definition || definition->kind != LocalKind::import)
+                return std::nullopt;
+            auto namespaceImport = d.importOf(d.slice(definition->name));
+            if (!namespaceImport || namespaceImport->importedName != "*")
+                return std::nullopt;
+            const std::string member(d.textOf(node));
+            return ModuleImport{member, member, namespaceImport->specifier};
+        }
+        if (!isAnyOf(node, {"identifier", "type_identifier", "shorthand_property_identifier"}))
+            continue;
+        const auto definition = definitionAt(at);
+        if (!definition || definition->kind != LocalKind::import)
+            return std::nullopt;
+        return d.importOf(d.slice(definition->name));
+    }
+    return std::nullopt;
+}
+
+std::optional<ModuleSummary> summarizeModule(const std::string_view grammar,
+                                             const std::string_view text,
+                                             const SyntaxTree::Limits limits) {
+    thread_local std::unordered_map<std::string, std::unique_ptr<SyntaxTree>> trees;
+    auto& tree = trees[std::string(grammar)];
+    if (!tree) {
+        tree = SyntaxTree::create(grammar, limits);
+        if (!tree)
+            return std::nullopt;
+    }
+    tree->clear();
+    // Limits are fixed at creation; one cached tree per grammar serves every call.
+    if (!tree->update(text))
+        return std::nullopt;
+    return tree->moduleSummary();
 }
 
 } // namespace ketplus::syntax

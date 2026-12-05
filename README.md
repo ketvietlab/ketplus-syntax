@@ -20,6 +20,11 @@ reads the same on both.
   `createLexer(definition, grammar)` keeps one per Scintilla document and styles parameters and
   their uses (`identifierStyle::parameter`, token `parameter`); the editor reaches the tree with
   `syntaxTreeOf`.
+- **Module summaries** (`moduleSummary`, `summarizeModule`): what other files can import from a
+  module, read from its top-level statements: each export with its declaration as written and
+  the comments above it, re-exports (`export … from`, `export *`, imported names exported
+  again) and imports. `importAt` names the import a binding (or `ns.member` of a namespace
+  import) under the cursor comes from. KétPlus stores summaries for cross-file hover.
 - **Highlighting** a whole UTF-8 text in one pass, for views that are not a Scintilla editor
   (`highlight`, or `kp_syntax_highlight` from C and Swift).
 
