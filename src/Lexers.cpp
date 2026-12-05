@@ -5,6 +5,7 @@
 
 #include "IdentifierRoles.h"
 #include "LexerModule.h"
+#include "TreeLexer.h"
 
 #include <cstddef>
 
@@ -91,6 +92,18 @@ Scintilla::ILexer5* createLexer(const SyntaxDefinition& definition) {
         lexer->PropertySet(property.key, property.value);
     }
     return definition.identifierRoles ? withIdentifierRoles(lexer) : lexer;
+}
+
+Scintilla::ILexer5* createLexer(const SyntaxDefinition& definition,
+                                const std::string_view grammar) {
+    Scintilla::ILexer5* lexer = createLexer(definition);
+    return grammar.empty() ? lexer : withSyntaxTree(lexer, grammar);
+}
+
+SyntaxTree* syntaxTreeOf(Scintilla::ILexer5* lexer) {
+    return lexer == nullptr
+               ? nullptr
+               : static_cast<SyntaxTree*>(lexer->PrivateCall(syntaxTreePrivateCall, nullptr));
 }
 
 } // namespace ketplus::syntax

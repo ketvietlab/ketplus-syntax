@@ -10,6 +10,7 @@ using namespace ketplus::syntax;
 static_assert(static_cast<int>(Token::keyword) == KPSyntaxTokenKeyword);
 static_assert(static_cast<int>(Token::attribute) == KPSyntaxTokenAttribute);
 static_assert(static_cast<int>(Token::secondary) == KPSyntaxTokenSecondary);
+static_assert(static_cast<int>(Token::parameter) == KPSyntaxTokenParameter);
 
 extern "C" const char* kp_syntax_name_for_path(const char* path) {
     return definitionForPath(path == nullptr ? "" : path).name;
@@ -51,6 +52,4 @@ extern "C" int kp_syntax_highlight(const char* syntax, const char* text, const s
     }
 }
 
-extern "C" void kp_syntax_runs_free(KPSyntaxRun* runs) {
-    std::free(runs);
-}
+extern "C" void kp_syntax_runs_free(KPSyntaxRun* runs) { std::free(runs); }
