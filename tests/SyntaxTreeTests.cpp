@@ -290,6 +290,145 @@ void limitsAreKept() {
 }
 
 // Prints parse and lookup times for a large file; numbers for docs, not pass/fail.
+const ModuleExport* exportNamed(const ModuleSummary& summary, const std::string_view name) {
+    for (const auto& item : summary.exports) {
+        if (item.name == name)
+            return &item;
+    }
+    return nullptr;
+}
+
+const ModuleReexport* reexportNamed(const ModuleSummary& summary, const std::string_view name) {
+    for (const auto& item : summary.reexports) {
+        if (item.name == name)
+            return &item;
+    }
+    return nullptr;
+}
+
+void modulesSummarizeTheirExports() {
+    constexpr std::string_view module = R"ts(import { helper as help } from "./helper";
+import Base, * as util from "../util";
+import type { Shape } from "@app/shapes";
+import legacy = require("legacy");
+
+/** Adds two numbers. */
+export function add(a: number, b = 1): number {
+    return a + b;
+}
+
+// The table.
+export const table: Record<string, number> = { one: 1 }, other = 2;
+export interface Point { x: number; y: number }
+export type Id = string;
+export enum Color { red, green }
+export abstract class Widget extends Base {}
+export declare function declared(x: string): void;
+const local = 3;
+function inner(): void {}
+export { local as renamed, inner, help as helper2 };
+export default class Main {}
+export * from "./all";
+export * as everything from "./namespace";
+export { a as b, default as c } from "./other";
+)ts";
+    const auto summary = summarizeModule("typescript", module, SyntaxTree::Limits{});
+    CHECK(summary.has_value());
+    if (!summary)
+        return;
+    const auto* add = exportNamed(*summary, "add");
+    CHECK(add && add->kind == LocalKind::function);
+    CHECK(add && add->signature == "function add(a: number, b = 1): number");
+    CHECK(add && add->comment == "/** Adds two numbers. */");
+    const auto* table = exportNamed(*summary, "table");
+    CHECK(table && table->kind == LocalKind::variable);
+    CHECK(table && table->signature == "table: Record<string, number> = { one: 1 }");
+    CHECK(table && table->comment == "// The table.");
+    CHECK(exportNamed(*summary, "other") != nullptr);
+    CHECK(exportNamed(*summary, "Point") &&
+          exportNamed(*summary, "Point")->kind == LocalKind::type);
+    CHECK(exportNamed(*summary, "Id") &&
+          exportNamed(*summary, "Id")->signature == "type Id = string;");
+    CHECK(exportNamed(*summary, "Color") != nullptr);
+    CHECK(exportNamed(*summary, "Widget") &&
+          exportNamed(*summary, "Widget")->kind == LocalKind::classType);
+    CHECK(exportNamed(*summary, "declared") != nullptr);
+    CHECK(exportNamed(*summary, "renamed") &&
+          exportNamed(*summary, "renamed")->signature == "const local = 3");
+    CHECK(exportNamed(*summary, "inner") != nullptr);
+    CHECK(exportNamed(*summary, "local") == nullptr);
+    CHECK(exportNamed(*summary, "default") &&
+          exportNamed(*summary, "default")->signature == "class Main");
+    const auto* helper = reexportNamed(*summary, "helper2");
+    CHECK(helper && helper->importedName == "helper" && helper->specifier == "./helper");
+    const auto* all = reexportNamed(*summary, "");
+    CHECK(all && all->importedName == "*" && all->specifier == "./all");
+    const auto* everything = reexportNamed(*summary, "everything");
+    CHECK(everything && everything->importedName == "*" && everything->specifier == "./namespace");
+    CHECK(reexportNamed(*summary, "b") && reexportNamed(*summary, "b")->importedName == "a");
+    CHECK(reexportNamed(*summary, "c") && reexportNamed(*summary, "c")->importedName == "default");
+
+    CHECK(summary->imports.size() == 5);
+    const auto imported = [&](std::string_view local) -> const ModuleImport* {
+        for (const auto& item : summary->imports) {
+            if (item.localName == local)
+                return &item;
+        }
+        return nullptr;
+    };
+    CHECK(imported("help") && imported("help")->importedName == "helper");
+    CHECK(imported("Base") && imported("Base")->importedName == "default");
+    CHECK(imported("util") && imported("util")->importedName == "*" &&
+          imported("util")->specifier == "../util");
+    CHECK(imported("Shape") && imported("Shape")->specifier == "@app/shapes");
+    CHECK(imported("legacy") && imported("legacy")->importedName == "*");
+}
+
+void largeValuesAreLeftOut() {
+    std::string fields;
+    for (int i = 0; i < 400; ++i)
+        fields += "    field" + std::to_string(i) + ": 'int?',\n";
+    const std::string module =
+        "export const models = {\n" + fields + "};\nexport default {\n" + fields + "};\n";
+    const auto summary = summarizeModule("typescript", module, SyntaxTree::Limits{});
+    CHECK(summary.has_value());
+    if (!summary)
+        return;
+    const auto* models = exportNamed(*summary, "models");
+    CHECK(models && models->signature == "const models = …");
+    const auto* fallback = exportNamed(*summary, "default");
+    CHECK(fallback && fallback->signature.size() < 100);
+    CHECK(!summarizeModule("python", "x = 1", SyntaxTree::Limits{}));
+}
+
+void importsAreFoundUnderTheCursor() {
+    auto tree = SyntaxTree::create("typescript");
+    constexpr std::string_view text = R"ts(import { readFile as read } from "node:fs";
+import * as path from "node:path";
+import type * as shapes from "./shapes";
+read(path.join("a", "b"));
+let s: shapes.Circle;
+const local = 1;
+local;
+)ts";
+    CHECK(tree->update(text));
+    const auto offsetOf = [&](std::string_view needle, int occurrence = 0) {
+        std::size_t found = text.find(needle);
+        for (int i = 0; i < occurrence; ++i)
+            found = text.find(needle, found + 1);
+        return found + 1;
+    };
+    auto imported = tree->importAt(offsetOf("read(", 0));
+    CHECK(imported && imported->importedName == "readFile" && imported->specifier == "node:fs");
+    imported = tree->importAt(offsetOf("join"));
+    CHECK(imported && imported->importedName == "join" && imported->specifier == "node:path");
+    imported = tree->importAt(offsetOf("Circle"));
+    CHECK(imported && imported->importedName == "Circle" && imported->specifier == "./shapes");
+    imported = tree->importAt(offsetOf("path.join"));
+    CHECK(imported && imported->importedName == "*");
+    CHECK(!tree->importAt(offsetOf("local;")));
+}
+
 void measure() {
     std::string big;
     int functions = 0;
@@ -352,6 +491,9 @@ int main(int argc, char** argv) {
     localReferencesFindParametersForColouring();
     theLexerStylesParameters();
     limitsAreKept();
+    modulesSummarizeTheirExports();
+    largeValuesAreLeftOut();
+    importsAreFoundUnderTheCursor();
     if (argc > 1 && std::string_view(argv[1]) == "--measure")
         measure();
     if (failures > 0) {

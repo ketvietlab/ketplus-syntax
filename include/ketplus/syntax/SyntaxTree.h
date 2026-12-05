@@ -51,6 +51,38 @@ struct LocalReference final {
     LocalKind kind = LocalKind::variable;
 };
 
+// A name another file can import from this one, as written here.
+struct ModuleExport final {
+    std::string name; // as exported: `default` for the default export
+    LocalKind kind = LocalKind::variable;
+    std::string signature; // the declaration up to its body, at most a few dozen lines
+    std::string comment;   // the comments right above it, with their delimiters
+};
+
+// A name this file exports from another module: `export { a as b } from "./m"` is name `b`,
+// importedName `a`; `export * from "./m"` has an empty name and importedName `*`, and
+// `export * as ns from "./m"` name `ns`. A name the file imports and then exports is one too.
+struct ModuleReexport final {
+    std::string name;
+    std::string importedName;
+    std::string specifier;
+};
+
+// A name an import statement binds: importedName is `default` for a default import and `*`
+// for a namespace import.
+struct ModuleImport final {
+    std::string localName;
+    std::string importedName;
+    std::string specifier;
+};
+
+// What other files can see of a module, read from its top-level statements.
+struct ModuleSummary final {
+    std::vector<ModuleExport> exports;
+    std::vector<ModuleReexport> reexports;
+    std::vector<ModuleImport> imports;
+};
+
 // One parsed buffer. update() reparses incrementally from the previous tree, so callers may call
 // it whenever the text may have changed; unchanged text costs one comparison. Answers come from
 // the last tree that finished within the limits. Not thread-safe: one owner calls it.
@@ -74,6 +106,9 @@ class SyntaxTree final {
     // Parses `text`. False when it is over the size limit or the parse ran over budget; the tree
     // is then dropped, and queries answer nothing until a parse succeeds.
     bool update(std::string_view text);
+    // Drops the tree, so the next update() parses from scratch: for reusing one SyntaxTree on
+    // unrelated texts.
+    void clear();
     [[nodiscard]] bool ready() const noexcept;
     [[nodiscard]] std::string_view grammar() const noexcept;
     [[nodiscard]] std::string_view text() const noexcept;
@@ -95,10 +130,21 @@ class SyntaxTree final {
     // the parameters may now resolve differently; empty otherwise.
     [[nodiscard]] ByteRange functionOfParameters(ByteRange change) const;
 
+    // The exports, re-exports and imports of the module.
+    [[nodiscard]] ModuleSummary moduleSummary() const;
+    // The import that the name at `offset` comes from: an imported binding, or a member of a
+    // namespace import (`ns.member`, `ns.Type`), as importedName `member` from its module.
+    [[nodiscard]] std::optional<ModuleImport> importAt(std::size_t offset) const;
+
   private:
     struct Impl;
     explicit SyntaxTree(std::unique_ptr<Impl> impl);
     std::unique_ptr<Impl> impl_;
 };
+
+// The summary of a module text in `grammar`, parsed from scratch. Nothing when the grammar is
+// unknown or the text is over the limits. Reuses a parser per thread.
+[[nodiscard]] std::optional<ModuleSummary>
+summarizeModule(std::string_view grammar, std::string_view text, SyntaxTree::Limits limits);
 
 } // namespace ketplus::syntax
