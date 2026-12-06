@@ -323,8 +323,10 @@ struct SyntaxTree::Impl final {
         return range;
     }
 
-    // The comments right above `node`, or above the export statement it is in.
+    // The comments right above `node`, or above the `declare` or export statement it is in.
     ByteRange commentAbove(TSNode node) const {
+        if (is(ts_node_parent(node), "ambient_declaration"))
+            node = ts_node_parent(node);
         if (is(ts_node_parent(node), "export_statement"))
             node = ts_node_parent(node);
         ByteRange range;

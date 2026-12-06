@@ -341,7 +341,10 @@ export interface Point { x: number; y: number }
 export type Id = string;
 export enum Color { red, green }
 export abstract class Widget extends Base {}
+/** Declared elsewhere. */
 export declare function declared(x: string): void;
+/** Ambient too. */
+declare const ambient: number;
 const local = 3;
 function inner(): void {}
 export { local as renamed, inner, help as helper2 };
@@ -370,7 +373,9 @@ export { a as b, default as c } from "./other";
     CHECK(exportNamed(*summary, "Color") != nullptr);
     CHECK(exportNamed(*summary, "Widget") &&
           exportNamed(*summary, "Widget")->kind == LocalKind::classType);
-    CHECK(exportNamed(*summary, "declared") != nullptr);
+    const auto* declared = exportNamed(*summary, "declared");
+    CHECK(declared && declared->kind == LocalKind::function);
+    CHECK(declared && declared->comment == "/** Declared elsewhere. */");
     CHECK(exportNamed(*summary, "renamed") &&
           exportNamed(*summary, "renamed")->signature == "const local = 3");
     CHECK(exportNamed(*summary, "inner") != nullptr);
