@@ -18,6 +18,8 @@ public:
     virtual ~Document() = default;
 
     [[nodiscard]] const std::vector<unsigned char>& styles() const noexcept { return styles_; }
+    // Where the next style byte goes, as Scintilla's end styled.
+    [[nodiscard]] Sci_Position endStyled() const noexcept { return endStyled_; }
 
     int SCI_METHOD Version() const override;
     void SCI_METHOD SetErrorStatus(int status) override;

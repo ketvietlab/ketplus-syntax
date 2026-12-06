@@ -3,6 +3,8 @@
 #include "ketplus/syntax/SyntaxDefinition.h"
 #include "ketplus/syntax/SyntaxTree.h"
 
+#include "Document.h"
+
 #include <ILexer.h>
 
 #include <chrono>
@@ -270,6 +272,22 @@ void theLexerStylesParameters() {
     lexer->Release();
 }
 
+void theLexerEndsStyledAtItsRange() {
+    const auto* definition = definitionByName("javascript-typescript");
+    CHECK(definition != nullptr);
+    if (definition == nullptr)
+        return;
+    // The last parameter sits well before the end, as in a long minified line.
+    const std::string text = "function f(name) { return name; }" + std::string(200, ' ') + "1;";
+    Document document(text);
+    Scintilla::ILexer5* lexer = createLexer(*definition, "typescript");
+    lexer->Lex(0, static_cast<Sci_Position>(text.size()), 0, &document);
+    lexer->Release();
+    CHECK(document.styles()[text.find("name;")] == identifierStyle::parameter);
+    // Scintilla lexes from its styled end again on the next paint.
+    CHECK(document.endStyled() == static_cast<Sci_Position>(text.size()));
+}
+
 void limitsAreKept() {
     SyntaxTree::Limits limits;
     limits.maxBytes = 64;
@@ -490,6 +508,7 @@ int main(int argc, char** argv) {
     javascriptAndTsxHaveTheirOwnPatterns();
     localReferencesFindParametersForColouring();
     theLexerStylesParameters();
+    theLexerEndsStyledAtItsRange();
     limitsAreKept();
     modulesSummarizeTheirExports();
     largeValuesAreLeftOut();

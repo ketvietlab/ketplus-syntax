@@ -38,6 +38,7 @@ class TreeLexer final : public ForwardingLexer {
         const auto start = static_cast<std::size_t>(startPos);
         const auto end = std::min(
             start + static_cast<std::size_t>(std::max<Sci_Position>(0, lengthDoc)), text_.size());
+        bool restyled = false;
         for (const LocalReference& reference : tree_->localReferences({start, end})) {
             if (reference.kind != LocalKind::parameter)
                 continue;
@@ -48,7 +49,12 @@ class TreeLexer final : public ForwardingLexer {
             pAccess->StartStyling(static_cast<Sci_Position>(from));
             const std::string styles(to - from, char(identifierStyle::parameter));
             pAccess->SetStyles(static_cast<Sci_Position>(to - from), styles.data());
+            restyled = true;
         }
+        // Restyling a parameter moves the document's styled end back to that parameter. Return
+        // it to the end of the lexed range, or every paint lexes the rest of its line again.
+        if (restyled)
+            pAccess->StartStyling(static_cast<Sci_Position>(end));
     }
 
     void* SCI_METHOD PrivateCall(int operation, void* pointer) override {
