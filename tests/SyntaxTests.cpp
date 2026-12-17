@@ -7,6 +7,7 @@
 #include <ILexer.h>
 #include <SciLexer.h>
 
+#include <chrono>
 #include <cstring>
 #include <iostream>
 #include <string>
@@ -194,6 +195,33 @@ void jsonAndScssTokens() {
     CHECK(tokenOf("scss", scss, "a {").style.token == Token::keyword);
 }
 
+void sqlQuotesEndAndStayLinear() {
+    const SyntaxDefinition& sql = *definitionByName("sql");
+    // An Oracle q'...' quote ends at its delimiter's complement, also at the start of the text
+    // and right after another one.
+    const std::string_view text = "q'[it's]' q'#x#'as;";
+    const std::vector<unsigned char> styles = styleBytes(sql, text);
+    CHECK(styles.size() == text.size());
+    if (styles.size() == text.size()) {
+        CHECK(styles[0] == SCE_SQL_QOPERATOR && styles[8] == SCE_SQL_QOPERATOR);
+        CHECK(styles[9] == SCE_SQL_DEFAULT);
+        CHECK(styles[10] == SCE_SQL_QOPERATOR && styles[15] == SCE_SQL_QOPERATOR);
+        CHECK(styles[16] == SCE_SQL_WORD);
+    }
+
+    // An unclosed one runs to the end without rescanning back to its opening on every character:
+    // a dump that never closes one used to take minutes.
+    std::string dump = "q'#";
+    while (dump.size() < 2 * 1024 * 1024) {
+        dump += "INSERT INTO t VALUES (1,'x\\'y'),(2,'z');\n";
+    }
+    const auto started = std::chrono::steady_clock::now();
+    const std::vector<unsigned char> dumpStyles = styleBytes(sql, dump);
+    const auto elapsed = std::chrono::steady_clock::now() - started;
+    CHECK(dumpStyles.size() == dump.size() && dumpStyles.back() == SCE_SQL_QOPERATOR);
+    CHECK(elapsed < std::chrono::seconds(5));
+}
+
 void runsKeepCharactersWhole() {
     const std::string text = "x = 1 # ünïcode ✓\r# next\rprint('é')\n\xff\xfe = 2\n";
     for (const TokenRun& run : highlight(*definitionByName("python"), text)) {
@@ -250,6 +278,7 @@ int main() {
     identifiersTakeTheirRoleFromTheirNeighbours();
     identifierRolesFollowAnEditedLine();
     jsonAndScssTokens();
+    sqlQuotesEndAndStayLinear();
     runsKeepCharactersWhole();
     emptyAndPlainTexts();
     cInterface();
