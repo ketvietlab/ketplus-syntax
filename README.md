@@ -57,7 +57,9 @@ are made with it so they show what the apps show.
 
 ## Pins
 
-- Lexilla: `third_party/lexilla` submodule.
+- Lexilla: `third_party/lexilla` submodule. `src/lexers` holds the lexers this project patches,
+  built in place of Lexilla's copy; each says what it changes. When Lexilla moves, carry the
+  change to the new copy or drop the file once upstream has it.
 - tree-sitter `v0.27.2` and its TypeScript (`v0.23.2`) and JavaScript (`v0.25.0`) grammars:
   shallow submodules in `third_party/`. Only the runtime's `lib/src/lib.c` and each grammar's
   generated `parser.c` and `scanner.c` are compiled. The locals queries in
@@ -68,6 +70,6 @@ are made with it so they show what the apps show.
 
 ## License
 
-MPL-2.0. Lexilla and Scintilla are under their own license (`third_party/*/License.txt`);
+MPL-2.0. Lexilla (also `src/lexers`) and Scintilla are under their own license (`third_party/*/License.txt`);
 tree-sitter and its grammars are MIT (`third_party/tree-sitter*/LICENSE`). Ship their notices with
 binaries.

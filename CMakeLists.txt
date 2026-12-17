@@ -21,9 +21,11 @@ endif()
 set(ketplus_syntax_lexers
     Asm Bash Batch Caml Cmake CoffeeScript CPP CSS D Dart Diff Erlang Fortran FSharp GDScript
     Haskell HTML JSON Julia LaTeX Lisp Lua Make Markdown Nim Null Pascal Perl PowerShell Props
-    Python R Ruby Rust SQL TCL TOML VB Verilog VHDL YAML Zig
+    Python R Ruby Rust TCL TOML VB Verilog VHDL YAML Zig
 )
 list(TRANSFORM ketplus_syntax_lexers REPLACE "(.+)" "${lexilla_dir}/lexers/Lex\\1.cxx")
+# Lexers this project patches, built from src/lexers instead of Lexilla's copy.
+list(APPEND ketplus_syntax_lexers "${CMAKE_CURRENT_SOURCE_DIR}/src/lexers/LexSQL.cxx")
 file(GLOB ketplus_syntax_lexlib CONFIGURE_DEPENDS "${lexilla_dir}/lexlib/*.cxx")
 
 # tree-sitter: the runtime as its single amalgamated source, and the grammars' generated parsers

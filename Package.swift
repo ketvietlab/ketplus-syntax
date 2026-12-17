@@ -7,7 +7,7 @@ let lexers = [
     "Asm", "Bash", "Batch", "Caml", "Cmake", "CoffeeScript", "CPP", "CSS", "D", "Dart", "Diff",
     "Erlang", "Fortran", "FSharp", "GDScript", "Haskell", "HTML", "JSON", "Julia", "LaTeX",
     "Lisp", "Lua", "Make", "Markdown", "Nim", "Null", "Pascal", "Perl", "PowerShell", "Props",
-    "Python", "R", "Ruby", "Rust", "SQL", "TCL", "TOML", "VB", "Verilog", "VHDL", "YAML", "Zig",
+    "Python", "R", "Ruby", "Rust", "TCL", "TOML", "VB", "Verilog", "VHDL", "YAML", "Zig",
 ]
 
 let lexlib = [
@@ -41,7 +41,9 @@ let libraryFiles: [String] = [
 ]
 let lexlibFiles: [String] = lexlib.map { "third_party/lexilla/lexlib/\($0).cxx" }
 let lexerFiles: [String] = lexers.map { "third_party/lexilla/lexers/Lex\($0).cxx" }
-let sources: [String] = libraryFiles + treeSitter + lexlibFiles + lexerFiles
+// Lexers this project patches, built from src/lexers instead of Lexilla's copy.
+let patchedLexerFiles: [String] = ["src/lexers/LexSQL.cxx"]
+let sources: [String] = libraryFiles + treeSitter + lexlibFiles + lexerFiles + patchedLexerFiles
 
 let package = Package(
     name: "KetPlusSyntax",
