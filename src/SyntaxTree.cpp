@@ -685,7 +685,9 @@ std::unique_ptr<SyntaxTree> SyntaxTree::create(const std::string_view grammar, L
     impl->captureKinds.resize(captures, -2);
     for (std::uint32_t id = 0; id < captures; ++id) {
         std::uint32_t length = 0;
-        const std::string_view name(ts_query_capture_name_for_id(impl->query, id, &length), length);
+        // Two statements: the call sets `length`, and argument evaluation order is unspecified.
+        const char* const nameData = ts_query_capture_name_for_id(impl->query, id, &length);
+        const std::string_view name(nameData, length);
         int kind = -2;
         if (name == "scope")
             kind = -1;
